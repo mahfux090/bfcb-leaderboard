@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Minus, Trash2, Edit3, Trophy, Medal, Award } from "lucide-react"
+import { Plus, Minus, Trash2, Edit3, Trophy, Medal, Award, Search } from "lucide-react"
 import type { Participant } from "@/lib/types"
 import { updateParticipantPoints, deleteParticipant } from "@/lib/actions"
 import { useRouter } from "next/navigation"
@@ -18,6 +18,7 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({})
   const [pointsInputs, setPointsInputs] = useState<Record<string, string>>({})
   const [customAdjustments, setCustomAdjustments] = useState<Record<string, string>>({})
+  const [searchQuery, setSearchQuery] = useState("")
   const router = useRouter()
 
   const setLoading = (id: string, loading: boolean) => {
@@ -29,7 +30,7 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
     try {
       const participant = participants.find((p) => p.id === participantId)
       if (participant) {
-        const newPoints = Math.max(0, participant.points + change)
+        const newPoints = participant.points + change
         await updateParticipantPoints(participantId, newPoints)
         router.refresh()
       }
@@ -46,7 +47,7 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
 
     setLoading(participantId, true)
     try {
-      const newPoints = Math.max(0, Number.parseInt(inputValue) || 0)
+      const newPoints = Number.parseInt(inputValue) || 0
       await updateParticipantPoints(participantId, newPoints)
       setPointsInputs((prev) => ({ ...prev, [participantId]: "" }))
       router.refresh()
@@ -96,6 +97,10 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
     return "bg-background border-border"
   }
 
+  const filteredParticipants = participants.filter((participant) =>
+    participant.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  )
+
   return (
     <Card className="bg-card border-border shadow-lg">
       <CardHeader className="bg-gradient-to-r from-primary/5 to-secondary/5 border-b border-border">
@@ -103,23 +108,37 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
           <Edit3 className="h-5 w-5 text-secondary" />
           Manage Predictors
         </CardTitle>
+        <div className="relative mt-4">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            type="text"
+            placeholder="Search predictors..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10 bg-background/50 border-border"
+          />
+        </div>
       </CardHeader>
       <CardContent className="p-6">
-        {participants.length === 0 ? (
+        {filteredParticipants.length === 0 ? (
           <div className="text-center py-12">
             <div className="mx-auto w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
               <Edit3 className="h-8 w-8 text-muted-foreground" />
             </div>
-            <p className="text-muted-foreground text-lg">No predictors found yet</p>
-            <p className="text-sm text-muted-foreground mt-1">Add some predictors to start tracking predictions</p>
+            <p className="text-muted-foreground text-lg">
+              {searchQuery ? "No predictors found matching your search" : "No predictors found yet"}
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {searchQuery ? "Try a different search term" : "Add some predictors to start tracking predictions"}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {participants.map((participant, index) => {
-              const rank = index + 1
+            {filteredParticipants.map((participant) => {
+              const originalRank = participants.findIndex((p) => p.id === participant.id) + 1
               const isLoading = loadingStates[participant.id]
-              const rankIcon = getRankIcon(rank)
-              const rankStyling = getRankStyling(rank)
+              const rankIcon = getRankIcon(originalRank)
+              const rankStyling = getRankStyling(originalRank)
 
               return (
                 <div
@@ -129,25 +148,28 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
                   <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
                       <Badge
-                        variant={rank <= 3 ? "default" : "outline"}
+                        variant={originalRank <= 3 ? "default" : "outline"}
                         className={`min-w-[50px] justify-center font-bold ${
-                          rank === 1
+                          originalRank === 1
                             ? "bg-yellow-500 text-white"
-                            : rank === 2
+                            : originalRank === 2
                               ? "bg-gray-400 text-white"
-                              : rank === 3
+                              : originalRank === 3
                                 ? "bg-amber-600 text-white"
                                 : ""
                         }`}
                       >
-                        #{rank}
+                        #{originalRank}
                       </Badge>
                       {rankIcon}
                     </div>
                     <div>
                       <h3 className="font-semibold text-foreground text-lg">{participant.name}</h3>
                       <p className="text-sm text-muted-foreground">
-                        Current: <span className="font-medium text-primary">{participant.points.toLocaleString()}</span>{" "}
+                        Current:{" "}
+                        <span className={`font-medium ${participant.points < 0 ? "text-red-600" : "text-primary"}`}>
+                          {participant.points.toLocaleString()}
+                        </span>{" "}
                         prediction points
                       </p>
                     </div>
@@ -242,7 +264,6 @@ export function ParticipantManagement({ participants }: ParticipantManagementPro
                           }))
                         }
                         className="w-24 h-8 text-sm"
-                        min="0"
                       />
                       <Button
                         size="sm"
